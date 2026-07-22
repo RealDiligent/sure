@@ -50,9 +50,16 @@ class Provider::Anthropic::ChatParser
             id: block_value(block, :id),
             call_id: block_value(block, :id),
             function_name: block_value(block, :name),
-            function_args: input.is_a?(String) ? input : input.to_json
+            function_args: normalize_function_args(input)
           )
         end
+    end
+
+    # A streamed tool_use block with no arguments accumulates an empty-string
+    # input, which would blow up JSON.parse downstream — normalize it (and nil)
+    # to an empty JSON object so no-argument tool calls parse cleanly.
+    def normalize_function_args(input)
+      input.is_a?(String) ? input.presence || "{}" : (input || {}).to_json
     end
 
     def content_blocks

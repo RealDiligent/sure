@@ -46,6 +46,52 @@ class Provider::Anthropic::ChatParserTest < ActiveSupport::TestCase
     assert_equal({ "page" => 1, "order" => "asc" }.to_json, req.function_args)
   end
 
+  test "normalizes empty string input from no-argument streamed tool calls to empty JSON object" do
+    # Streaming a tool_use block with no arguments accumulates input as "",
+    # which must not surface as unparseable function_args (JSON.parse("") raises)
+    raw = build_message(
+      id: "msg_5",
+      model: "claude-sonnet-4-6",
+      content: [
+        OpenStruct.new(type: :tool_use, id: "toolu_noargs", name: "get_categories", input: "")
+      ]
+    )
+
+    parsed = Provider::Anthropic::ChatParser.new(raw).parsed
+
+    req = parsed.function_requests.first
+    assert_equal "{}", req.function_args
+    assert_equal({}, JSON.parse(req.function_args))
+  end
+
+  test "normalizes nil input on tool_use blocks to empty JSON object" do
+    raw = build_message(
+      id: "msg_6",
+      model: "claude-sonnet-4-6",
+      content: [
+        OpenStruct.new(type: :tool_use, id: "toolu_nil", name: "get_categories", input: nil)
+      ]
+    )
+
+    parsed = Provider::Anthropic::ChatParser.new(raw).parsed
+
+    assert_equal "{}", parsed.function_requests.first.function_args
+  end
+
+  test "passes through pre-serialized JSON string input unchanged" do
+    raw = build_message(
+      id: "msg_7",
+      model: "claude-sonnet-4-6",
+      content: [
+        OpenStruct.new(type: :tool_use, id: "toolu_str", name: "get_transactions", input: "{\"page\":2}")
+      ]
+    )
+
+    parsed = Provider::Anthropic::ChatParser.new(raw).parsed
+
+    assert_equal "{\"page\":2}", parsed.function_requests.first.function_args
+  end
+
   test "parses mixed content blocks" do
     raw = build_message(
       id: "msg_3",
