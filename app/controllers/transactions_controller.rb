@@ -96,7 +96,18 @@ class TransactionsController < ApplicationController
   end
 
   def create
-    account = Current.user.accessible_accounts.find(params.dig(:entry, :account_id))
+    account = Current.user.accessible_accounts.find_by(id: params.dig(:entry, :account_id))
+
+    # Submissions without an account (split/JS paths or direct POSTs bypassing
+    # the required select) previously 404ed with no feedback — re-render the
+    # form with validation errors instead.
+    if account.nil?
+      @entry = Current.family.entries.new(entry_params)
+      @entry.currency ||= Current.family.currency
+      @entry.validate
+      set_new_transaction_form_options
+      return render :new, status: :unprocessable_entity
+    end
 
     return unless require_account_permission!(account)
 
